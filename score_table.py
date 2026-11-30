@@ -1,5 +1,5 @@
 """
-아침 시황 - 평일(월~금) '이격도·RSI 점검표' 그림 2장 (score.json, score_table.png=보유종목, score_watch.png=관심종목)
+아침 시황 - 평일(월~금) '이격도·RSI 점검표' 그림 3장 (score.json, score_table.png=보유종목, score_watch.png=관심종목, score_cyber.png=사이버보안)
 
 하는 일
   1) 표1 = 지수 3개 + 보유종목, 표2 = 관심종목. 일봉·주봉 종가를 Yahoo Finance(무료)에서 가져온다
@@ -33,6 +33,12 @@ WATCH = [
     ("SCHD", "배당성장"), ("O", "리얼티인컴"), ("VNQ", "리츠"), ("ITB", "주택건설"), ("LEN", "레나"),      # 금리 하락 수혜
     ("UAL", "유나이티드항공"), ("DAL", "델타항공"),                                                       # 항공(유가 하락)
     ("CAT", "캐터필러"),                                                                                  # 산업재(관세)
+]
+# ---- 표3 '사이버보안' (트레이딩뷰 목록). 표1·표2와 같은 종목은 자동으로 뺀다. ----
+CYBER = [
+    ("PANW", "팔로알토"), ("ZS", "지스케일러"), ("NET", "클라우드플레어"), ("CRWD", "크라우드스트라이크"),
+    ("TENB", "테너블"), ("OKTA", "옥타"), ("FTNT", "포티넷"), ("S", "센티넬원"),
+    ("BUG", "사이버보안 ETF"), ("SAIL", "세일포인트"), ("NTSK", "넷스코프"),
 ]
 # 표1에 나오는 종목의 다른 모습이라 관심종목에서 뺄 것 (DIA 는 다우 지수와 같은 움직임)
 WATCH_SKIP = {"DIA"}
@@ -394,7 +400,7 @@ def holdings_list():
 
 def main():
     now = dt.datetime.now(KST)
-    for f in ("score.json", "score_table.png", "score_watch.png"):
+    for f in ("score.json", "score_table.png", "score_watch.png", "score_cyber.png"):
         if os.path.exists(f):
             os.remove(f)
     if now.weekday() not in RUN_DAYS and not extras.forced("score"):
@@ -404,11 +410,14 @@ def main():
     items1 = [(n, s, "") for n, s in ma_signals.INDICES] + hold
     have = {s.upper() for _, s, _ in items1}
     items2 = [(sym, sym, lab) for sym, lab in WATCH if sym.upper() not in have and sym.upper() not in WATCH_SKIP]
+    have |= {s.upper() for _, s, _ in items2}
+    items3 = [(sym, sym, lab) for sym, lab in CYBER if sym.upper() not in have]
     result = {"generated_at": now.isoformat(), "failures": [], "images": []}
     all_rows = []
     for (title, path, items, row_h, head) in (
             ("이격도·RSI 점검표 · 보유종목", "score_table.png", items1, 62, "보유종목"),
-            ("이격도·RSI 점검표 · 관심종목", "score_watch.png", items2, 52, "관심종목")):
+            ("이격도·RSI 점검표 · 관심종목", "score_watch.png", items2, 52, "관심종목"),
+            ("이격도·RSI 점검표 · 사이버보안", "score_cyber.png", items3, 56, "사이버보안")):
         if not items:
             continue
         rows, no_data = build_rows(items, now, head)
