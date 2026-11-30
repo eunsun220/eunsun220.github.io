@@ -360,9 +360,11 @@ def main():
     items1 = [(n, s, "") for n, s in ma_signals.INDICES] + hold
     have = {s.upper() for _, s, _ in items1}
     items2 = [(sym, sym, lab) for sym, lab in score_table.WATCH if sym.upper() not in have and sym.upper() not in score_table.WATCH_SKIP]
+    have |= {s.upper() for _, s, _ in items2}
+    items3 = [(sym, sym, lab) for sym, lab in getattr(score_table, "CYBER", []) if sym.upper() not in have]
     result = {"generated_at": now.isoformat(), "failures": [], "images": []}
     total = 0
-    for head, tag, items in (("보유종목", "hold", items1), ("관심종목", "watch", items2)):
+    for head, tag, items in (("보유종목", "hold", items1), ("관심종목", "watch", items2), ("사이버보안", "cyber", items3)):
         rows, bad = [], 0
         for name, sym, label in items:
             try:
