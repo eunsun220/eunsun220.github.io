@@ -26,6 +26,8 @@ KST = dt.timezone(dt.timedelta(hours=9))
 WEEKDAYS = "월화수목금토일"
 LIMIT = 3800  # 텔레그램 한 번에 보낼 수 있는 글자(4096)보다 조금 작게
 LEVEL_MARK = {"high": "🔴", "mid": "🟡", "low": "⚪"}
+# 꼭 챙겨볼 사람 이름이 제목에 있으면 ⭐ (extras.py 의 STAR_NAMES 와 같게 유지)
+STAR_NAMES = ["미너비니", "미네르비니", "Minervini", "래리 윌리엄스", "래리 윌리암스", "Larry Williams"]
 RATING_KO = {
     "extreme fear": "극단적 공포", "fear": "공포", "neutral": "중립",
     "greed": "탐욕", "extreme greed": "극단적 탐욕",
@@ -246,8 +248,9 @@ def news_blocks(extras):
         lines.append(f"\n<b>{esc(c)}</b>")
         for it in by_cat[c]:
             mark = LEVEL_MARK.get(it["level"], "🟡")
+            star = "⭐ " if any(n.lower() in (it.get("title") or "").lower() for n in STAR_NAMES) else ""
             url = html.escape(it["url"], quote=True)
-            lines.append(f'{mark} <a href="{url}">{esc(it["title"])}</a>')
+            lines.append(f'{mark} {star}<a href="{url}">{esc(it["title"])}</a>')
             if it.get("implication"):
                 lines.append("   ↳ " + esc(it["implication"]))
     if (extras or {}).get("holdings") and "보유" not in by_cat:
