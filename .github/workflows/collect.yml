@@ -16,7 +16,7 @@ on:
         required: false
         default: "false"
       force_sections:
-        description: "시험용: 오늘이 아니어도 보고 싶은 코너를 쉼표로 적기 (weekly, ma, score, gauge, watch, cover, monthend, monthly). 비워 두면 평소대로"
+        description: "시험용: 오늘이 아니어도 보고 싶은 코너를 쉼표로 적기 (weekly, ma, score, gauge, watch, cover, monthend, monthly, peg). 비워 두면 평소대로"
         required: false
         default: ""
 
@@ -139,6 +139,15 @@ jobs:
           SCORE_HOLDINGS: ${{ secrets.SCORE_HOLDINGS }}
           FORCE_SECTIONS: ${{ github.event.inputs.force_sections }}
         run: python patterns.py
+
+      - name: 토요일 PEG 점검표 그림
+        if: ${{ github.event.inputs.test_only != 'true' }}
+        continue-on-error: true
+        env:
+          HOLDINGS: ${{ secrets.HOLDINGS }}
+          SCORE_HOLDINGS: ${{ secrets.SCORE_HOLDINGS }}
+          FORCE_SECTIONS: ${{ github.event.inputs.force_sections }}
+        run: python peg_table.py
 
       - name: 일정 달력 그림 만들기
         if: ${{ github.event.inputs.test_only != 'true' }}

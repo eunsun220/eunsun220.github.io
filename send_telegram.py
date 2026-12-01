@@ -858,6 +858,12 @@ def main():
             if pi.get("image") and os.path.exists(pi["image"]):
                 time.sleep(1.5)
                 send_photo(token, chat_id, pi["image"], pi.get("caption", ""))
+    pg = load("peg.json")  # 토요일: PEG 점검표(야후 PEG · 1 미만 저평가) 그림들 — 차트 모양 점검표 다음
+    if pg and str(pg.get("generated_at", ""))[:10] == today:
+        for gi in pg.get("images") or []:
+            if gi.get("image") and os.path.exists(gi["image"]):
+                time.sleep(1.5)
+                send_photo(token, chat_id, gi["image"], gi.get("caption", ""))
     br = load("breadth.json")  # 화·목: 시장 체력(50일·200일선 위 종목 비율) 그림 — 점검표 다음
     if br and str(br.get("generated_at", ""))[:10] == today and br.get("image") and os.path.exists(br["image"]):
         time.sleep(1.5)
