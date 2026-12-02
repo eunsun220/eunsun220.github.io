@@ -3,6 +3,7 @@ name: collect-data
 # 매일 한국 시간 새벽에 자동 실행합니다.
 # GitHub 무료 예약은 몇 시간씩 늦거나 아예 빠지는 날이 있어서, 예약을 세 번 걸어 둡니다.
 # (한국시간 05:17 · 06:47 · 08:17) 그날 이미 보냈거나 보내는 중이면 뒤의 예약은 스스로 멈춥니다.
+# 그래도 빠지는 날을 대비해, Claude 예약 작업이 매일 06:23 에 확인하고 아직 안 돌았으면 대신 실행 버튼을 누릅니다.
 # 손으로 Run workflow 버튼을 눌러서도 실행할 수 있습니다.
 on:
   schedule:
@@ -33,10 +34,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          since=$(TZ=Asia/Seoul date -d 'today 00:00' -u +%Y-%m-%dT%H:%M:%SZ)
-          n=$(gh api "repos/${{ github.repository }}/actions/workflows/collect.yml/runs?event=schedule&created=>=$since&per_page=20" \
+          since=$(TZ=Asia/Seoul date -d 'today 05:00' -u +%Y-%m-%dT%H:%M:%SZ)   # 오늘 새벽 5시(한국) 이후 실행만 센다 (밤에 손으로 시험한 건 제외)
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/collect.yml/runs?created=>=$since&per_page=20" \
               --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }}) | select(.conclusion == \"success\" or .status == \"in_progress\" or .status == \"queued\")] | length")
-          echo "오늘(한국시간) 이미 있는 예약 실행: $n 번"
+          echo "오늘 새벽 5시 이후 이미 있는 실행(예약·수동·백업): $n 번"
           if [ "$n" -gt 0 ]; then
             echo "오늘은 이미 보냈거나 보내는 중이라 이번 예약은 멈춥니다."
             gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel"
