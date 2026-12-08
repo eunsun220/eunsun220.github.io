@@ -3,19 +3,21 @@
 
 하는 일
   1) 이격도·RSI 점검표(score_table.py)와 같은 종목 목록(보유·관심·사이버보안)을 쓴다
-  2) 야후 파이낸스 Statistics 화면의 'PEG Ratio' 와 'Forward P/E' 를 같은 출처(Yahoo 무료 시계열)에서 가져온다
+  2) 야후 파이낸스 Statistics 화면(Valuation Measures 표)의 'PEG Ratio (current)' 와 'Forward P/E' 를 그 화면에서 그대로 읽는다
   3) 내 기준대로 판정한다: PEG 1 미만 = 저평가, 1~2 = 적정, 2 이상 = 고평가
   4) PEG 를 볼 때 조심할 점을 숫자로 표시한다
        - 최근 3년 안에 적자(EPS 0 이하)가 있었으면 → 성장률이 부풀려져 PEG 가 너무 작게 나올 수 있음
        - PEG 가 0.3 미만이면 → 극단값이니 성장률 가정을 확인
-       - PEG 기준일 이후 주가가 10% 넘게 움직였으면 → 오늘 주가로 다시 계산한 값을 함께 적음
+       - 직전 분기 PEG 보다 두 배 넘게 변했으면 → 이유 확인 표시
   5) 토요일(한국시간)에만 실행한다. 손으로 시험할 때는 FORCE_SECTIONS 에 peg 를 적는다.
 ETF·한국 주식·비트코인처럼 야후에 PEG 가 없는 종목은 표에서 빼고 아래에 이름만 적는다.
 숫자는 전부 코드가 계산하고 AI는 쓰지 않는다. 실패해도 멈추지 않는다. 보유 종목 이름은 로그에 찍지 않는다.
 """
 import datetime as dt
+import html
 import json
 import os
+import re
 import time
 
 import requests
@@ -28,40 +30,57 @@ KST = dt.timezone(dt.timedelta(hours=9))
 RUN_DAYS = (5,)          # 토요일. 숫자만 고치면 바뀝니다. (월0 화1 수2 목3 금4 토5 일6)
 CHEAP, FAIR = 1.0, 2.0   # 내 기준: PEG 1 미만 저평가 · 1~2 적정 · 2 이상 고평가
 EXTREME = 0.3            # 이보다 작으면 극단값 경고
-MOVE_WARN = 10           # PEG 기준일 이후 주가가 이만큼(%) 넘게 움직이면 경고
 LOSS_YEARS = 3           # 최근 몇 년의 EPS 에서 적자를 찾을지
 
 TS_URL = "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{sym}"
-TS_TYPES = "trailingPegRatio,trailingForwardPeRatio,annualDilutedEPS"
 
 VERDICT = {"cheap": ("저평가", "#2fb67a", "white"), "fair": ("적정", "#ffe27a", "#222222"),
            "rich": ("고평가", "#f28c28", "white"), "na": ("계산 불가", "#d9d4c7", "#444444")}
 
 
-def fetch_fundamentals(sym):
-    """야후 시계열에서 PEG·Forward P/E 의 가장 최근 값과 날짜, 최근 연간 EPS 를 가져온다."""
-    now = int(time.time())
-    r = requests.get(TS_URL.format(sym=sym), headers=extras.HEADERS, timeout=extras.TIMEOUT,
-                     params={"symbol": sym, "type": TS_TYPES, "period1": now - 6 * 365 * 86400, "period2": now})
+STATS_URL = "https://finance.yahoo.com/quote/{sym}/key-statistics/"
+
+
+def num(text):
+    try:
+        return float(str(text).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def fetch_stats(sym):
+    """야후 Statistics 화면(사용자가 보는 그 화면)의 Valuation Measures 표를 그대로 읽는다.
+    돌려주는 것: 머리줄(Current, 9/30/2026 ...)과 {항목: [값들]}."""
+    r = requests.get(STATS_URL.format(sym=sym), headers=extras.HEADERS, timeout=extras.TIMEOUT)
     r.raise_for_status()
-    out = {}
-    for res in (r.json().get("timeseries") or {}).get("result") or []:
-        key = (res.get("meta") or {}).get("type", [None])[0]
-        vals = [x for x in (res.get(key) or []) if x and (x.get("reportedValue") or {}).get("raw") is not None]
-        vals.sort(key=lambda x: x.get("asOfDate", ""))
-        out[key] = [(x["asOfDate"], float(x["reportedValue"]["raw"])) for x in vals]
-    return out
+    rows = {}
+    header = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, flags=re.S):
+        cells = [html.unescape(re.sub(r"<[^>]+>", "", c)).strip()
+                 for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, flags=re.S)]
+        if not cells:
+            continue
+        if "Current" in cells and not header:
+            header = cells[cells.index("Current"):]
+        elif cells[0] and cells[0] not in rows:
+            rows[cells[0]] = cells[1:]
+    return header, rows
 
 
-def price_on(bars, day):
-    """day(YYYY-MM-DD) 당일 또는 그 직전 거래일 종가."""
-    last = None
-    for d, c in bars:
-        if d <= day:
-            last = c
-        else:
-            break
-    return last
+def fetch_eps(sym):
+    """최근 연간 희석 EPS (적자 이력 확인용). 못 가져오면 빈 목록."""
+    try:
+        now = int(time.time())
+        r = requests.get(TS_URL.format(sym=sym), headers=extras.HEADERS, timeout=extras.TIMEOUT,
+                         params={"symbol": sym, "type": "annualDilutedEPS", "period1": now - 6 * 365 * 86400, "period2": now})
+        r.raise_for_status()
+        for res in (r.json().get("timeseries") or {}).get("result") or []:
+            vals = [x for x in (res.get("annualDilutedEPS") or []) if x and (x.get("reportedValue") or {}).get("raw") is not None]
+            vals.sort(key=lambda x: x.get("asOfDate", ""))
+            return [float(x["reportedValue"]["raw"]) for x in vals]
+    except Exception:
+        pass
+    return []
 
 
 def verdict_of(peg):
@@ -74,31 +93,39 @@ def verdict_of(peg):
     return "rich"
 
 
+def row_of(rows, key):
+    for k, v in rows.items():
+        if k.startswith(key):
+            return v
+    return []
+
+
 def analyze(sym, now):
-    f = fetch_fundamentals(sym)
-    pegs = f.get("trailingPegRatio") or []
-    if not pegs:
+    header, rows = fetch_stats(sym)
+    pegs = row_of(rows, "PEG Ratio")
+    peg = num(pegs[0]) if pegs else None
+    if peg is None:
         raise LookupError("PEG 없음")
-    peg_day, peg = pegs[-1]
-    fpes = f.get("trailingForwardPeRatio") or []
-    fpe = fpes[-1][1] if fpes else None
-    eps = [v for _, v in (f.get("annualDilutedEPS") or [])][-LOSS_YEARS:]
+    prev = num(pegs[1]) if len(pegs) > 1 else None
+    prev_day = header[1] if len(header) > 1 else ""
+    fpes = row_of(rows, "Forward P/E")
+    fpe = num(fpes[0]) if fpes else None
+    tpes = row_of(rows, "Trailing P/E")
+    trailing_loss = bool(tpes) and num(tpes[0]) is None
+    eps = fetch_eps(sym)[-LOSS_YEARS:]
     time.sleep(0.2)
     bars = score_table.drop_open_bar(ma_signals.fetch_closes(sym, "6mo"), sym, now)
     price, last_day = bars[-1][1], bars[-1][0]
-    then = price_on(bars, peg_day)
-    move = (price / then - 1) * 100 if then else None
-    adj = peg * price / then if (then and peg > 0) else None
     notes = []
-    if any(v <= 0 for v in eps):
+    if trailing_loss or any(v <= 0 for v in eps):
         notes.append("⚠ 최근 적자 이력·PEG 과소 가능")
     if 0 < peg < EXTREME:
         notes.append("⚠ 극단값·성장률 가정 확인")
-    if move is not None and abs(move) >= MOVE_WARN:
-        notes.append(f"⚠ 기준일 후 주가 {move:+.0f}% → 지금 약 {adj:.2f}")
+    if prev and prev > 0 and peg > 0 and (peg / prev >= 2 or peg / prev <= 0.5):
+        notes.append(f"⚠ 직전 분기({prev:.2f})보다 크게 변함 · 이유 확인")
     if peg <= 0:
         notes.append("이익 감소 예상 등으로 PEG 가 음수")
-    return {"symbol": sym, "price": price, "date": last_day, "peg": peg, "peg_day": peg_day,
+    return {"symbol": sym, "price": price, "date": last_day, "peg": peg, "prev": prev, "prev_day": prev_day,
             "fpe": fpe, "verdict": verdict_of(peg), "notes": notes}
 
 
@@ -113,8 +140,8 @@ CAUTION = ["PEG 볼 때 꼭 같이 볼 점",
            "그래서 PEG 가 비정상적으로 작아진다 (예: 이익 $0.76 → $3.27 이면 성장률 +330% 지만, 사업이 4배 좋아진 것과는 다를 수 있음)",
            "3. 그래서 PEG 는 이익이 꾸준히 늘어나는 회사(구글·마이크로소프트 같은 회사)에서 가장 잘 맞고, "
            "막 흑자 전환한 회사는 '저평가'로 과하게 나오기 쉽다",
-           "4. 야후의 'Current' 값은 주가 반영이 늦을 때가 있다. 그래서 표에 PEG 기준일을 적고, "
-           "그 뒤 주가가 10% 넘게 움직였으면 오늘 주가로 다시 계산한 값을 메모에 적었다"]
+           "4. 야후의 'Current' 값은 주가 반영이 늦을 때가 있다. 주가가 크게 움직인 주에는 야후 화면의 날짜와 주가를 같이 확인. "
+           "직전 분기 PEG 와 비교해 두 배 넘게 변했으면 메모에 표시했다"]
 
 
 def render(rows, skipped, path, asof_text, title):
@@ -126,7 +153,7 @@ def render(rows, skipped, path, asof_text, title):
     f_name, f_num, f_small, f_tag, f_pill, f_label = F(24, True), F(24), F(19), F(17, True), F(19, True), F(16)
 
     W, M, row_h, HEAD_H = 1640, 28, 62, 54
-    cols = [("종목", 330), ("주가", 130), ("Forward PER", 150), ("PEG", 110), ("판정", 130), ("PEG 기준일", 140), ("메모", 0)]
+    cols = [("종목", 330), ("주가", 130), ("Forward PER", 150), ("PEG", 110), ("판정", 130), ("직전 분기", 160), ("메모", 0)]
     cols[-1] = ("메모", W - 2 * M - sum(c[1] for c in cols[:-1]))
     widths = [c[1] for c in cols]
     probe = ImageDraw.Draw(Image.new("RGB", (10, 10)))
@@ -175,7 +202,7 @@ def render(rows, skipped, path, asof_text, title):
         dr.rounded_rectangle([x + 8, y + 9, x + widths[4] - 8, y + row_h - 9], radius=9, fill=bgc)
         center(x, widths[4], y, lab, f_pill, fg)
         x += widths[4]
-        center(x, widths[5], y, r["peg_day"][5:].replace("-", "/"), f_num, "#555555")
+        center(x, widths[5], y, "—" if r.get("prev") is None else f"{r['prev']:.2f} ({r['prev_day'][:-5]})", f_small, "#555555")
         x += widths[5]
         ls = score_table.wrap(dr, " · ".join(r["notes"]), f_tag, widths[6] - 20)[:2]
         for j, ln in enumerate(ls):
