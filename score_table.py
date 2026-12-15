@@ -1,5 +1,5 @@
 """
-아침 시황 - 평일(월~금) '이격도·RSI 점검표' 그림 3장 (score.json, score_table.png=보유종목, score_watch.png=관심종목, score_cyber.png=사이버보안)
+아침 시황 - 평일(월~금) '이격도·RSI 점검표' 그림 4장 (score.json, score_table.png=보유종목, score_watch.png=관심종목, score_cyber.png=사이버보안, score_service.png=소비·서비스)
 
 하는 일
   1) 표1 = 지수 3개 + 보유종목, 표2 = 관심종목. 일봉·주봉 종가를 Yahoo Finance(무료)에서 가져온다
@@ -28,7 +28,7 @@ WATCH = [
     ("IHE", "제약 ETF"), ("KO", "코카콜라"), ("XLV", "헬스케어"), ("UNH", "유나이티드헬스"),
     ("WM", "웨이스트매니지먼트"), ("LLY", "일라이릴리"),                                                  # 헬스케어·방어주
     ("V", "비자"), ("XLY", "경기소비재"), ("AMZN", "아마존"), ("XLP", "필수소비재"), ("XRT", "소매 ETF"),
-    ("WMT", "월마트"), ("MA", "마스터카드"), ("COST", "코스트코"),                                        # 소비·유통·결제
+    ("WMT", "월마트"), ("MA", "마스터카드"), ("COST", "코스트코"), ("DLTR", "달러트리"), ("TGT", "타깃"),  # 소비·유통·결제
     ("GDX", "금광주"), ("COPX", "구리광산"), ("SLV", "은"),                                                # 약달러·대체자산
     ("SCHD", "배당성장"), ("O", "리얼티인컴"), ("VNQ", "리츠"), ("ITB", "주택건설"), ("LEN", "레나"),      # 금리 하락 수혜
     ("UAL", "유나이티드항공"), ("DAL", "델타항공"),                                                       # 항공(유가 하락)
@@ -39,6 +39,14 @@ CYBER = [
     ("PANW", "팔로알토"), ("ZS", "지스케일러"), ("NET", "클라우드플레어"), ("CRWD", "크라우드스트라이크"),
     ("TENB", "테너블"), ("OKTA", "옥타"), ("FTNT", "포티넷"), ("S", "센티넬원"),
     ("BUG", "사이버보안 ETF"), ("SAIL", "세일포인트"), ("NTSK", "넷스코프"),
+    ("CSCO", "시스코"), ("AKAM", "아카마이"),
+]
+# ---- 표4 '소비·서비스' (트레이딩뷰 데일리 체크 목록). 앞 표들과 같은 종목은 자동으로 뺀다. ----
+SERVICE = [
+    ("RBLX", "로블록스 · 게임"), ("APP", "앱러빈 · 광고"), ("U", "유니티 · 게임"),                                   # 게임·광고
+    ("ICE", "ICE · 거래소"), ("NDAQ", "나스닥 · 거래소"), ("CBOE", "CBOE · 거래소"),                              # 금융·거래소
+    ("LYV", "라이브네이션 · 공연"), ("DIS", "디즈니 · 미디어"), ("OMC", "옴니콤 · 광고"), ("SPOT", "스포티파이 · 음악"),  # 미디어·엔터·광고
+    ("MAR", "메리어트 · 호텔"), ("ABNB", "에어비앤비 · 숙박"), ("CMG", "치폴레 · 외식"),                            # 여행·레저
 ]
 # 표1에 나오는 종목의 다른 모습이라 관심종목에서 뺄 것 (DIA 는 다우 지수와 같은 움직임)
 WATCH_SKIP = {"DIA"}
@@ -400,7 +408,7 @@ def holdings_list():
 
 def main():
     now = dt.datetime.now(KST)
-    for f in ("score.json", "score_table.png", "score_watch.png", "score_cyber.png"):
+    for f in ("score.json", "score_table.png", "score_watch.png", "score_cyber.png", "score_service.png"):
         if os.path.exists(f):
             os.remove(f)
     if now.weekday() not in RUN_DAYS and not extras.forced("score"):
@@ -412,12 +420,15 @@ def main():
     items2 = [(sym, sym, lab) for sym, lab in WATCH if sym.upper() not in have and sym.upper() not in WATCH_SKIP]
     have |= {s.upper() for _, s, _ in items2}
     items3 = [(sym, sym, lab) for sym, lab in CYBER if sym.upper() not in have]
+    have |= {s.upper() for _, s, _ in items3}
+    items4 = [(sym, sym, lab) for sym, lab in SERVICE if sym.upper() not in have]
     result = {"generated_at": now.isoformat(), "failures": [], "images": []}
     all_rows = []
     for (title, path, items, row_h, head) in (
             ("이격도·RSI 점검표 · 보유종목", "score_table.png", items1, 62, "보유종목"),
             ("이격도·RSI 점검표 · 관심종목", "score_watch.png", items2, 52, "관심종목"),
-            ("이격도·RSI 점검표 · 사이버보안", "score_cyber.png", items3, 56, "사이버보안")):
+            ("이격도·RSI 점검표 · 사이버보안", "score_cyber.png", items3, 56, "사이버보안"),
+            ("이격도·RSI 점검표 · 소비·서비스", "score_service.png", items4, 56, "소비·서비스")):
         if not items:
             continue
         rows, no_data = build_rows(items, now, head)
