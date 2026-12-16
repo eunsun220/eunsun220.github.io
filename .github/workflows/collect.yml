@@ -37,8 +37,8 @@ jobs:
           # 한국 날짜의 새벽 5시를 UTC 로 바꾼다 (밤에 손으로 시험한 건 제외)
           since=$(date -u -d "$(TZ=Asia/Seoul date +%Y-%m-%d) 05:00 +0900" +%Y-%m-%dT%H:%M:%SZ)
           hour=$(TZ=Asia/Seoul date +%H)
-          if [ "$hour" -ge 12 ]; then
-            echo "한국시간 ${hour}시 — 아침 리포트로는 너무 늦게 도착한 예약이라 멈춥니다."
+          if [ "$hour" -ge 12 ] || [ "$hour" -lt 5 ]; then
+            echo "한국시간 ${hour}시 — 전날 예약이 늦게 도착했거나 아침 리포트로는 너무 늦어서 멈춥니다."
             gh api -X POST "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel"
             sleep 60
           fi
