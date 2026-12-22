@@ -1,0 +1,29 @@
+name: ai-news
+
+# Claude 예약 작업 'AI 소식 전달'이 정리한 글을 받아 'AI 소식' 텔레그램 방으로 보낸다 (손으로 실행하지 않음)
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "보낼 AI 소식 글"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 코드 받기
+        uses: actions/checkout@v4
+      - name: 파이썬 준비
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: AI 소식 보내기
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          AI_NEWS_CHAT_ID: ${{ secrets.AI_NEWS_CHAT_ID }}
+          TEXT: ${{ inputs.text }}
+        run: python send_ai_news.py
